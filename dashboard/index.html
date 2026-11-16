@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Token Radar - pre-token protocols ranked by implied value</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="brand">
+    <div class="sweep" aria-hidden="true"><span></span></div>
+    <div>
+      <h1>TOKEN RADAR</h1>
+      <p class="tagline">Protocols that record no token yet, ranked by what a launch would be worth - and how to farm each one before it lands.</p>
+    </div>
+  </div>
+  <div class="stats" id="stats" aria-label="Board statistics"></div>
+</header>
+
+<section class="controls" aria-label="Board controls">
+  <label class="ctl grow">Search
+    <input id="q" type="search" placeholder="Name or slug, e.g. steakhouse" autocomplete="off">
+  </label>
+  <label class="ctl">Status
+    <select id="status">
+      <option value="all">All rows</option>
+      <option value="pre-token">Pre-token only</option>
+      <option value="watchlist">Watchlist (no token, $50M+ TVL)</option>
+      <option value="live">Live tokens (comparables)</option>
+    </select>
+  </label>
+  <label class="ctl">Category
+    <select id="category"><option value="">All categories</option></select>
+  </label>
+  <label class="ctl">Chain
+    <select id="chain"><option value="">All chains</option></select>
+  </label>
+  <label class="ctl">Implied value
+    <select id="minvalue">
+      <option value="0">Any value</option>
+      <option value="100000000">$100M and up</option>
+      <option value="10000000">$10M and up</option>
+      <option value="1000000">$1M and up</option>
+    </select>
+  </label>
+  <label class="ctl">Sort by
+    <select id="sort">
+      <option value="rank">Implied value (board rank)</option>
+      <option value="tvl">TVL</option>
+      <option value="change">7d TVL change</option>
+      <option value="age">Age (longest tokenless)</option>
+      <option value="multiple">Category multiple</option>
+    </select>
+  </label>
+</section>
+
+<p class="count" id="count" role="status"></p>
+
+<main>
+  <table class="board" id="board">
+    <thead>
+      <tr>
+        <th class="num">#</th>
+        <th>Protocol</th>
+        <th>Status</th>
+        <th>Category</th>
+        <th>Chains</th>
+        <th class="num">TVL</th>
+        <th class="num">7d</th>
+        <th class="num">Age</th>
+        <th class="num">Implied value</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="empty" id="empty" hidden>No protocol matches those filters. Loosen one and the radar sweeps again.</p>
+</main>
+
+<aside class="detail" id="detail" hidden aria-label="Protocol detail"></aside>
+
+<section class="model" id="model"></section>
+
+<footer>
+  <p>Data: a sealed snapshot of DefiLlama's public protocol data, fetched once and read by the program that built this page; it does not update. A protocol is said to record no token when the snapshot carries no token for it - that is the record, not proof none exists.</p>
+  <p>Implied value is this entry's own model claim about what a token would be worth if the protocol issued one at the snapshot's figures. It is not a prediction that a token will be issued, and it is not make.fun's claim.</p>
+</footer>
+
+<noscript><p style="padding:0 28px">Token Radar is drawn by its script from the data file beside this page; with scripts off there is nothing to draw. The board itself is in board.json, next to the page's folder.</p></noscript>
+<script src="../data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
