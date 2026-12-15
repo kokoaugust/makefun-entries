@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Lantern Keeper — Spot the Difference</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="lamp" aria-hidden="true">✦</span> The Lantern Keeper <span class="lamp" aria-hidden="true">✦</span></h1>
+    <p class="sub">Two pictures, almost the same. Find every difference the keeper left behind.</p>
+  </header>
+
+  <div class="hud" role="status" aria-live="polite">
+    <span class="chip" id="levelChip">Scene <b>1</b> of 4</span>
+    <span class="chip big" id="leftChip"><b id="leftNum">7</b> differences left</span>
+    <span class="chip" id="foundChip">Found <b>0 / 7</b> <span class="dots" id="dots" aria-hidden="true"></span></span>
+    <span class="chip" id="timeChip">Time <b>0:00</b></span>
+    <span class="chip" id="missChip">Misses <b>0</b></span>
+    <span class="chip" id="scoreChip">Score <b>0</b></span>
+  </div>
+  <div class="progress" aria-hidden="true"><div class="bar" id="progressBar"></div></div>
+
+  <div class="controls">
+    <button class="btn ghost" id="hintBtn" type="button">Hint (−40) · <span id="hintsLeft">3</span> left</button>
+    <button class="btn ghost" id="lensBtn" type="button" aria-pressed="false">Magnifier: off</button>
+    <button class="btn ghost" id="soundBtn" type="button" aria-pressed="true">Sound: on</button>
+    <button class="btn ghost" id="scenesBtn" type="button">Scenes</button>
+    <button class="btn ghost" id="restartBtn" type="button">Restart scene</button>
+  </div>
+
+  <div class="boards">
+    <section class="board"><h2><span id="nameL">The Workshop</span><span class="tag">original</span></h2><div class="stage" id="stageL" aria-label="original picture"></div></section>
+    <section class="board"><h2><span id="nameR">The Workshop</span><span class="tag changed">changed</span></h2><div class="stage" id="stageR" aria-label="changed picture"></div></section>
+  </div>
+
+  <p class="msg" id="msg">Click a difference on either picture.</p>
+  <footer>Works fully offline · mouse, touch or keyboard — Tab to a spot, or move the golden reticle with the arrow keys and press Enter · H = hint, M = magnifier</footer>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovTitle">
+  <div class="card">
+    <h2 id="ovTitle">Scene complete!</h2>
+    <p class="stars" id="ovStars" aria-hidden="true">★★★</p>
+    <p class="big" id="ovLine"></p>
+    <p id="ovDetail"></p>
+    <p class="ovbtns">
+      <button class="btn ghost" id="ovScenes" type="button">Scenes</button>
+      <button class="btn ghost" id="ovReplay" type="button">Replay</button>
+      <button class="btn" id="ovBtn" type="button">Next scene →</button>
+    </p>
+  </div>
+</div>
+
+<div class="overlay" id="scenesOverlay" role="dialog" aria-modal="true" aria-labelledby="scTitle">
+  <div class="card wide">
+    <h2 id="scTitle">Choose a scene</h2>
+    <div class="sceneGrid" id="sceneGrid"></div>
+    <p class="ovbtns"><button class="btn" id="scClose" type="button">Back to the game</button></p>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
