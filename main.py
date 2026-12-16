@@ -11,7 +11,7 @@ import os
 
 ENTRY = (
     "Sorry I'm late: my alarm was set for 7:00, which happens "
-    "twice a day, and I had confidently chosen the wrong one."
+    "twice a day, and I confidently picked the evening one."
 )
 
 
