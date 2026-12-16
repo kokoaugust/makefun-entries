@@ -46,6 +46,9 @@ def main():
     # torn fabric flaps curling back from both bursts
     d.polygon([(330, 535), (395, 500), (380, 560)], fill=(88, 114, 140))
     d.polygon([(700, 500), (770, 470), (745, 540)], fill=(88, 114, 140))
+    # fluff pouring out of the left burst hole
+    fluff(d, 295, 585, 42)
+    fluff(d, 345, 615, 34)
     # exploded right cushion: torn shell + burst seam
     d.rounded_rectangle([560, 510, 850, 655], radius=30,
                         fill=(116, 144, 170), outline=sofa_dark, width=5)
