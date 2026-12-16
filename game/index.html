@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When the Mountain Calls — an ASCII roguelike</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0f14; color: #d7e3ee; font-family: "Courier New", ui-monospace, monospace; }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header { padding: 4px 14px 1px; display: flex; justify-content: space-between; align-items: baseline; }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: 2px; color: #ffd97a; }
+  header .sub { font-size: 11.5px; color: #8fb3cc; }
+  main { flex: 1; display: flex; gap: 10px; padding: 3px 10px; min-height: 0; }
+  #mapwrap { position: relative; background: #0e1620; border: 1px solid #2b4258; border-radius: 6px; padding: 6px 10px; }
+  #map { margin: 0; font-size: 13.5px; line-height: 1.07; letter-spacing: .5px; white-space: pre; }
+  #map .player { color: #ffe45e; font-weight: bold; background: #4a3d00; }
+  #map .wall { color: #24384e; }
+  #map .crag { color: #7d93ab; }
+  #map .pine { color: #3fae6a; }
+  #map .boulder { color: #9db4c8; }
+  #map .floor { color: #7d9cbd; }
+  #map .scree { color: #b08d57; }
+  #map .cave { color: #6b7fa3; }
+  #map .ice { color: #aee6ff; }
+  #map .water { color: #3d8bff; }
+  #map .chasm { color: #ff5e7a; font-weight: bold; }
+  #map .gate { color: #ffd97a; }
+  #map .clue { color: #7affd4; font-weight: bold; }
+  #map .relic { color: #ffe45e; font-weight: bold; }
+  #map .shrine { color: #c792ff; font-weight: bold; }
+  #map .exit { color: #7aff8a; font-weight: bold; }
+  #map .cracked { color: #d8a05e; }
+  #map .rubble { color: #ff9a5e; font-weight: bold; }
+  #map .goat { color: #e8e3d3; font-weight: bold; }
+  #map .wolf { color: #bcd8ff; font-weight: bold; }
+  #map .bat { color: #c792ff; font-weight: bold; }
+  #map .sprite { color: #ffb35e; font-weight: bold; }
+  #map .beast { color: #ff5e5e; font-weight: bold; }
+  #map .stunned { text-decoration: line-through; opacity: .65; }
+  #map .gear { color: #7affd4; font-weight: bold; }
+  #map .poultice { color: #7aff8a; font-weight: bold; }
+  #map .pebbles { color: #d8d8d8; }
+  #map .dark { color: #0e1620; }
+  #panel { width: 430px; background: #0e1620; border: 1px solid #2b4258; border-radius: 6px; padding: 5px 12px; font-size: 11px; line-height: 1.22; overflow: hidden; }
+  .panel-title { font-size: 13.5px; letter-spacing: 1px; color: #ffd97a; border-bottom: 1px solid #2b4258; padding-bottom: 2px; margin-bottom: 3px; }
+  #panel .row { display: flex; gap: 8px; }
+  #panel .row span { color: #8fb3cc; }
+  #panel .row b { color: #eaf4ff; margin-right: 10px; }
+  .hpbar { color: #ff8a8a !important; }
+  .stbar { color: #aee6ff !important; }
+  .quest { margin-top: 4px; background: #14273a; border-left: 3px solid #ffd97a; padding: 3px 8px; }
+  .quest span { color: #ffd97a; font-weight: bold; }
+  .clue { margin-top: 4px; background: #0f2a24; border-left: 3px solid #7affd4; padding: 3px 8px; color: #c9ffe9; }
+  .clue.unread { background: #1c2430; border-left-color: #8fb3cc; color: #b9cbdd; }
+  .gear-head, .intent-head { margin-top: 4px; color: #8fb3cc; font-weight: bold; letter-spacing: .5px; }
+  .gear-row.have { color: #a9f2c0; }
+  .gear-row.need { color: #ffb3b3; }
+  .storm { margin-top: 5px; background: #33210f; border-left: 3px solid #ff9a5e; padding: 4px 8px; color: #ffd9ae; }
+  .intent { margin-top: 2px; padding: 2px 8px; }
+  .intent.warn { background: #2a1420; border-left: 3px solid #ff5e7a; color: #ffd3dc; }
+  .intent.calm { color: #8fb3cc; }
+  .intent .hp { color: #8fb3cc; }
+  #log { margin: 0 10px; background: #0e1620; border: 1px solid #2b4258; border-radius: 6px; padding: 3px 12px; font-size: 11.5px; min-height: 46px; color: #cfe2f2; }
+  #log div:last-child { color: #ffffff; }
+  footer { padding: 3px 14px 5px; font-size: 11px; color: #8fb3cc; line-height: 1.4; }
+  footer b { color: #d7e3ee; }
+  #outcome { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5,8,12,.82); }
+  .outcome-box { background: #0e1620; border: 2px solid #ffd97a; border-radius: 8px; padding: 14px 20px; max-width: 560px; font-size: 13px; }
+  .outcome-title { font-size: 17px; color: #ffd97a; letter-spacing: 1px; margin-bottom: 6px; }
+  .outcome-line { color: #eaf4ff; margin-bottom: 8px; }
+  .outcome-grid { display: grid; grid-template-columns: 150px 1fr; gap: 2px 10px; }
+  .outcome-grid div { color: #8fb3cc; }
+  .outcome-next { margin-top: 10px; color: #8fb3cc; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>^ WHEN THE MOUNTAIN CALLS ^</h1>
+  <div class="sub">an original ASCII roguelike · nine regions · one quest per seed · gear decides</div>
+</header>
+<main>
+  <div id="mapwrap">
+    <pre id="map" aria-label="ASCII map of the mountain pass"></pre>
+    <div id="outcome"></div>
+  </div>
+  <aside id="panel"></aside>
+</main>
+<section id="log" aria-label="Run log"></section>
+<footer>
+  <div><b>Move</b> arrows/WASD/hjkl+yubn · bump to attack · <b>.</b> brace (+stamina, counters wolves) · <b>f</b> throw stone · <b>q</b> poultice · <b>e</b> interact (? * X E) · <b>N</b> next seed · <b>R</b> retry</div>
+  <div><b>Legend</b> @ you · E gate home · ? true clue · * relic · X cursed shrine · M beast · g goat · w wolf · v bat · s sprite · % chasm (rope r) · = ice (crampons k) · c/R rock (pickaxe p) · T/B/^ cover · + pass gate · Death ends the run — the outcome is reported.</div>
+  <div><b>Credits:</b> game, code and ASCII art are original work by the entrant, drawn with text glyphs only; no external art packs or libraries used. Built for make.fun.</div>
+</footer>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
