@@ -14,13 +14,13 @@ Cid | 50
 Ben | 20
 Duplicates merge into one sorted row; blank-name 999 dropped.
 
-When: a sales or expense log you re-total every month. Paste once — every new row joins automatically; no pivot table to rebuild, no SUMIF dragged down 500 rows.
+When: a sales or expense log you re-total every month. Paste once — new rows join automatically; no pivot table to rebuild, no SUMIF dragged down 500 rows.
 
 Error checklist:
 - #VALUE! — column B holds text like "30 pcs"; store plain numbers.
 - A name appears twice — "Ana " (trailing space) is not "Ana"; clean names with TRIM.
 - #SPILL! (Excel) — cells under or right of D2 are not empty; clear them.
-- Totals look wrong — keep headers in row 1; the ranges start at row 2 so the header is never summed.
+- Totals look wrong — keep headers in row 1; ranges start at row 2, so the header is never summed.
 - Blank-name rows are ignored; a blank amount counts as 0.
 """
 
