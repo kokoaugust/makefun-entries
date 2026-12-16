@@ -12,7 +12,7 @@ Ana | 30             Cid | 50
 (blank) | 999
 Cid | 50
 Ben | 20
-Duplicate names merge into one sorted row each; the blank-name 999 is dropped.
+Duplicates merge into one sorted row; blank-name 999 dropped.
 
 When: a sales or expense log you re-total every month. Paste once — every new row joins automatically; no pivot table to rebuild, no SUMIF dragged down 500 rows.
 
