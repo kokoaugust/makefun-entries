@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mina's Night Market — Spot the Difference</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">🔍</span>
+    <div>
+      <h1>Mina's Night Market</h1>
+      <p class="tagline">Spot the difference · 4 scenes · 28 hidden changes</p>
+    </div>
+  </div>
+  <div class="hud">
+    <div class="hud-box">
+      <span class="hud-label">Found</span>
+      <span id="found-count" class="hud-value">0 of 6 found</span>
+      <span id="dots" class="dots"></span>
+    </div>
+    <div class="hud-box hud-remain">
+      <span class="hud-label">Still hiding</span>
+      <span id="remain-count" class="hud-value">6 remaining</span>
+    </div>
+    <div class="hud-box">
+      <span class="hud-label">Score</span>
+      <span id="score" class="hud-value">0</span>
+    </div>
+    <div class="hud-box">
+      <span class="hud-label">Time</span>
+      <span id="timer" class="hud-value">0:00</span>
+    </div>
+    <div class="hud-box">
+      <span class="hud-label">Mistakes</span>
+      <span id="mistakes" class="hud-value">0</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="scene-head">
+    <div>
+      <h2 id="scene-title">Scene 1 · Lantern Row</h2>
+      <p id="scene-sub">The night market is lighting up.</p>
+    </div>
+    <nav id="scene-tabs" class="scene-tabs" aria-label="Scenes"></nav>
+  </div>
+
+  <div class="panels">
+    <figure id="frame-a" class="frame">
+      <figcaption>Picture A</figcaption>
+      <div id="panel-a" class="panel"></div>
+    </figure>
+    <figure id="frame-b" class="frame">
+      <figcaption>Picture B</figcaption>
+      <div id="panel-b" class="panel"></div>
+    </figure>
+  </div>
+
+  <p id="message" class="message" role="status" aria-live="polite">Click anything that differs between the two pictures.</p>
+
+  <div class="controls">
+    <button id="hint-btn" class="btn btn-hint">💡 Hint (<span id="hint-left">3</span> left)</button>
+    <button id="restart-btn" class="btn">↻ Restart scene</button>
+    <button id="mute-btn" class="btn">🔊 Sound on</button>
+    <span class="keys-help">Mouse: click a difference · Keyboard: arrows move the crosshair, Tab switches picture, Enter guesses, H = hint, R = restart, N = next scene</span>
+  </div>
+</main>
+
+<div id="overlay" class="overlay" role="dialog" aria-modal="true">
+  <div id="overlay-card" class="overlay-card"></div>
+</div>
+
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>
