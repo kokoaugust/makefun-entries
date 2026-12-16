@@ -23,9 +23,9 @@ const FEE = 0.0125; // curve fee share used only for local value estimates
 // --- tunables ---------------------------------------------------------------
 const WIN = 30; // tape window, slots
 const MIN_AGE = 200; // slots since CreateEvent before a momentum entry
-const MIN_NET = 4.0; // net SOL inflow in window
+const MIN_NET = 6.0; // net SOL inflow in window (tightened: win rate was 0.08 at 4.0; 8.0 over-filtered)
 const MIN_BUYS = 6;
-const MIN_BUYERS = 7;
+const MIN_BUYERS = 9;
 const MAX_BUYER_SHARE = 0.6; // largest wallet's share of buy SOL
 const MIN_UP = 0.02; // price rise across window
 const MAX_UP = 0.5; // skip curves that already exploded inside one window
@@ -41,7 +41,7 @@ const TRAIL_ARM = 0.2; // arm trailing once value >= cost*(1+this)
 const TAKE = 6.0; // take profit multiple of cost
 const MAX_HOLD = 1500; // slots
 const COOLDOWN = 200;
-const MAX_ENTRIES = 2;
+const MAX_ENTRIES = 1; // no re-entry after a stop; second attempts mostly bled again
 const MAX_MAIN = 4; // momentum positions; one slot kept for probes
 const MAX_EXPOSURE = 5.5; // SOL at cost across positions
 const TARGET_MINTS = 25;
