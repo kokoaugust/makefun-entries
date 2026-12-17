@@ -5,7 +5,7 @@ Two sleeves share one book (long only, max 4 positions of 25% equity each):
 1. Dip sleeve (always on): hourly Solana bars mean-revert hard after sharp
    sell-offs. Buy a symbol whose 14-bar RSI (Cutler form, simple averages of
    gains/losses) falls under 25, add a half tranche if RSI sinks under 18,
-   and sell when RSI recovers past 55. A 6% stop under cost cuts the trades
+   and sell when RSI recovers past 52. A 6% stop under cost cuts the trades
    that keep falling. In the dev window (a choppy -9% slide) this sleeve
    alone made money while buy-and-hold lost about $870.
 
@@ -37,7 +37,7 @@ MAX_SLIPPAGE_BPS = 200
 RSI_BARS = 14
 RSI_BUY = 25.0
 RSI_ADD = 18.0
-RSI_SELL = 55.0
+RSI_SELL = 52.0
 STOP_BPS = 600          # sell a dip position 6% under its cost
 SIZE_BPS = 2500         # 25% of equity per position (the weight cap)
 ADD_BPS = 1200          # extra tranche on a deeper dip
