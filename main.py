@@ -6,26 +6,38 @@ import heapq
 
 def solve():
     data = b""
-    if len(sys.argv) > 1:
+    out_path = None
+    files = sorted(glob.glob("/input/*.in")) if os.path.isdir("/input") else []
+    if files:
+        in_path = files[0]
+        with open(in_path, "rb") as f:
+            data = f.read()
+        base = os.path.splitext(os.path.basename(in_path))[0]
+        os.makedirs("/output", exist_ok=True)
+        out_path = f"/output/{base}.out"
+    elif len(sys.argv) > 1:
         with open(sys.argv[1], "rb") as f:
             data = f.read()
-    elif os.path.isdir("/input"):
-        files = sorted(glob.glob("/input/*.in"))
-        if files:
-            with open(files[0], "rb") as f:
-                data = f.read()
-        else:
-            data = sys.stdin.buffer.read()
+        if len(sys.argv) > 2:
+            out_path = sys.argv[2]
     else:
         data = sys.stdin.buffer.read()
+        if len(sys.argv) > 2:
+            out_path = sys.argv[2]
 
     if not data:
+        if out_path:
+            with open(out_path, "w") as f:
+                f.write("")
         return
 
     nums = list(map(int, data.split()))
     p = 0
     n_nums = len(nums)
     if n_nums == 0:
+        if out_path:
+            with open(out_path, "w") as f:
+                f.write("")
         return
     t = nums[p]
     p += 1
@@ -85,8 +97,11 @@ def solve():
         out_append(f"{reachable} {total}")
 
     out = "\n".join(out_lines)
-    if len(sys.argv) > 2:
-        with open(sys.argv[2], "w") as f:
+    if out_path:
+        parent = os.path.dirname(out_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(out_path, "w") as f:
             f.write(out + ("\n" if out else ""))
     else:
         sys.stdout.write(out + ("\n" if out else ""))
