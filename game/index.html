@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kestrel Dive — a trick-taking card game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- Title screen -->
+  <section id="title-screen" class="screen title-screen active" aria-label="Title screen">
+    <svg class="kestrel-mark" viewBox="0 0 120 80" aria-hidden="true">
+      <path d="M8 52 Q34 18 62 30 Q92 14 114 34 Q88 34 74 46 Q60 58 46 50 Q26 62 8 52 Z" fill="#f2b63d"/>
+      <circle cx="62" cy="38" r="5" fill="#17394d"/>
+      <path d="M52 58 L60 72 L70 58" stroke="#eef4f7" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </svg>
+    <h1>Kestrel Dive</h1>
+    <p class="tagline">Hover. Scan. Dive only when you are sure.<br>
+      A 9-trick card duel against the AI kestrel — win tricks, snatch Dive bonuses, take the match.</p>
+
+    <div class="suit-legend" id="suit-legend" aria-label="The three suits"></div>
+
+    <div>
+      <div class="hand-label" style="justify-content:center; margin-bottom:6px;">Difficulty</div>
+      <div class="difficulty-row" id="difficulty-row" role="group" aria-label="Difficulty"></div>
+    </div>
+
+    <div class="button-row">
+      <button id="start-btn" class="btn btn-primary" type="button">Start Match</button>
+      <button id="howto-btn" class="btn btn-ghost" type="button">How to Play</button>
+    </div>
+    <p class="tagline" style="font-size:13px;">Tap a glowing card to play it. Keys: &#8592; &#8594; choose, Enter plays, 1&#8211;9 quick-play.</p>
+  </section>
+
+  <!-- Game screen -->
+  <section id="game-screen" class="screen" aria-label="Game table">
+    <div class="scorebar">
+      <span class="brand">Kestrel Dive</span>
+      <span class="score-chip">You <strong id="score-player">0</strong></span>
+      <span class="score-chip">AI <strong id="score-ai">0</strong></span>
+      <span class="trump-chip" id="trump-chip"></span>
+      <span class="score-chip" id="trick-chip">Trick 1/9</span>
+      <button id="quit-btn" class="btn-ghost btn" type="button" style="padding:5px 12px; font-size:13px;">Title</button>
+    </div>
+
+    <div class="status-line" id="status-line" role="status" aria-live="polite"></div>
+
+    <div class="table">
+      <div>
+        <div class="hand-label"><span>AI Kestrel</span><span id="ai-turn-flag" class="turn-flag"></span><span id="ai-count"></span></div>
+        <div class="ai-hand" id="ai-hand" aria-label="AI hand"></div>
+      </div>
+
+      <div class="trick-zone" id="trick-zone">
+        <div class="trick-slot">
+          <span class="slot-name">AI</span>
+          <div id="trick-ai-slot"></div>
+        </div>
+        <div class="trump-display">
+          <span class="slot-name">Trump</span>
+          <div id="trump-card-slot"></div>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="trick-slot">
+          <span class="slot-name">You</span>
+          <div id="trick-player-slot"></div>
+        </div>
+        <div class="dive-badge" id="dive-badge" hidden>+1 Dive!</div>
+      </div>
+
+      <div>
+        <div class="hand-label"><span>Your hand</span><span id="player-turn-flag" class="turn-flag"></span><span id="player-count"></span></div>
+        <div class="player-hand" id="player-hand" aria-label="Your hand"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- End screen -->
+  <section id="end-screen" class="screen end-screen" aria-label="Match result">
+    <h2 id="end-title">You Win!</h2>
+    <div class="final-score" id="end-score">You 0 — 0 AI</div>
+    <div class="final-detail" id="end-detail"></div>
+    <div class="sudden-note" id="end-sudden-note" hidden></div>
+    <div class="button-row">
+      <button id="again-btn" class="btn btn-primary" type="button">Play Again</button>
+      <button id="end-title-btn" class="btn btn-ghost" type="button">Back to Title</button>
+    </div>
+  </section>
+
+</div>
+
+<!-- How to play -->
+<div class="modal-backdrop" id="howto-modal" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+  <div class="modal">
+    <h2 id="howto-title">How to Play</h2>
+    <ul>
+      <li>You and the AI each get <strong>9 cards</strong>. One more card is flipped up: its suit is <strong>trump</strong> for the match.</li>
+      <li>Each <strong>trick</strong>, one side leads a card and the other answers. The AI leads the first trick; whoever wins a trick leads the next.</li>
+      <li>You <strong>must follow the led suit</strong> if you have it. No card of that suit? Play anything — a trump beats the led suit, any other suit loses.</li>
+      <li>Highest trump wins the trick; with no trump played, the highest card of the led suit wins.</li>
+      <li>Winning a trick scores <strong>1 point</strong>. If the trick holds a <strong>9 or 10</strong>, the winner also scores a <strong>+1 Dive bonus</strong>.</li>
+      <li>After 9 tricks the higher score wins. Tied? <strong>Sudden Dive</strong>: both draw a card — trump beats non-trump, higher rank wins, redraw on an exact tie.</li>
+      <li>Suits: <strong>Wind</strong> (teal wave), <strong>Stone</strong> (slate hexagon), <strong>Sun</strong> (amber sun). The kestrel dives only when sure — so should you.</li>
+    </ul>
+    <div class="close-row">
+      <button id="howto-close-btn" class="btn btn-primary" type="button">Got It</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="ui.js"></script>
+</body>
+</html>
