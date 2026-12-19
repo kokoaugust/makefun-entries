@@ -1,0 +1,273 @@
+/* Kestrel Ridge Run — page chrome around the canvas.
+   The game itself is drawn on the canvas; CSS only frames it and styles
+   the overlay cards, buttons and touch controls. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #141021;
+  color: #ffeecb;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow: hidden;
+}
+
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(120% 90% at 50% 0%, #2b1d3d 0%, #141021 70%);
+}
+
+#game-canvas {
+  display: block;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  background: #1c1430;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  touch-action: none;
+}
+
+/* ---- overlay cards ------------------------------------------------------- */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 8, 22, 0.42);
+  z-index: 5;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.card {
+  max-width: 560px;
+  width: calc(100% - 32px);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  background: rgba(18, 24, 36, 0.92);
+  border: 1px solid rgba(255, 214, 140, 0.4);
+  border-radius: 16px;
+  padding: 26px 30px 22px;
+  text-align: center;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5);
+}
+
+.card.small {
+  max-width: 380px;
+}
+
+.card h1 {
+  margin: 0 0 6px;
+  font-size: 40px;
+  letter-spacing: 0.5px;
+  color: #ffd24d;
+  text-shadow: 0 2px 14px rgba(255, 150, 60, 0.35);
+}
+
+.card h2 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  color: #ffd24d;
+}
+
+.tagline {
+  margin: 0 0 14px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: #f3e3c2;
+}
+
+.briefing {
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #cdd8e2;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.briefing p {
+  margin: 6px 0;
+}
+
+.briefing strong {
+  color: #ffeecb;
+}
+
+.difficulty-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.difficulty-btn {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffeecb;
+  border: 1px solid rgba(255, 214, 140, 0.35);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.difficulty-btn.selected {
+  background: #e07840;
+  border-color: #ffb84d;
+  color: #fff7e6;
+  font-weight: bold;
+}
+
+.primary-btn {
+  background: linear-gradient(180deg, #ffb84d, #e07840);
+  color: #2a1608;
+  border: none;
+  border-radius: 999px;
+  padding: 13px 38px;
+  font-size: 18px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(224, 120, 64, 0.4);
+}
+
+.primary-btn:hover {
+  filter: brightness(1.07);
+}
+
+.hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #93a5b5;
+}
+
+.stars {
+  font-size: 34px;
+  letter-spacing: 6px;
+  color: #ffd24d;
+  margin: 4px 0 8px;
+  min-height: 40px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  margin: 0 auto 18px;
+  max-width: 380px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.stats dt {
+  color: #93a5b5;
+}
+
+.stats dd {
+  margin: 0;
+  text-align: right;
+  font-weight: bold;
+  color: #ffeecb;
+}
+
+/* ---- corner buttons ------------------------------------------------------ */
+
+#corner-buttons {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  z-index: 6;
+}
+
+#corner-buttons button {
+  background: rgba(16, 22, 30, 0.8);
+  color: #ffeecb;
+  border: 1px solid rgba(255, 214, 140, 0.35);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---- touch controls ------------------------------------------------------ */
+
+#touch-controls {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: none;
+  justify-content: space-between;
+  padding: 0 12px 108px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.touch-cluster {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.touch-cluster.right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 190px;
+}
+
+.touch-btn {
+  pointer-events: auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 214, 140, 0.5);
+  background: rgba(16, 22, 30, 0.72);
+  color: #ffeecb;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.touch-btn.wide {
+  width: 84px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.touch-btn:active {
+  background: rgba(224, 120, 64, 0.75);
+}
+
+@media (max-width: 720px), (pointer: coarse) {
+  #touch-controls {
+    display: flex;
+  }
+
+  .card h1 {
+    font-size: 30px;
+  }
+
+  .card {
+    padding: 18px 18px 16px;
+  }
+
+  .briefing {
+    font-size: 13px;
+  }
+}

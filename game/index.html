@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Kestrel Ridge Run — a sunset flight game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+  <!-- Title / briefing overlay -->
+  <section id="title-screen" class="overlay">
+    <div class="card">
+      <h1>Kestrel Ridge Run</h1>
+      <p class="tagline">Thread twelve gold rings down the sunset valley, then bring the little Kestrel home to the strip.</p>
+      <div class="briefing">
+        <p><strong>Mission:</strong> fly through the rings in order — dead centre pays a bonus and every ring splashes in fuel. After ring 12, land on the runway below 90 knots with a gentle sink rate.</p>
+        <p><strong>Controls:</strong> ↑ ↓ or W S pitch · ← → or A D bank to turn · Shift / Ctrl throttle · Space airbrake · mouse steers · P pause · R restart · M mute.</p>
+        <p><strong>Watch out:</strong> ridge walls, tree tops, an empty tank and fast, steep or banked touchdowns all end the sortie.</p>
+      </div>
+      <div class="difficulty-row" role="group" aria-label="Difficulty">
+        <button class="difficulty-btn" data-difficulty="calm">Calm</button>
+        <button class="difficulty-btn selected" data-difficulty="breezy">Breezy</button>
+        <button class="difficulty-btn" data-difficulty="stormy">Stormy</button>
+      </div>
+      <button id="start-btn" class="primary-btn">Take off</button>
+      <p class="hint">Press Enter to fly</p>
+    </div>
+  </section>
+
+  <!-- Pause overlay -->
+  <section id="pause-screen" class="overlay hidden">
+    <div class="card small">
+      <h2>Paused</h2>
+      <p>The valley waits. Press P to resume, R to restart.</p>
+      <button id="resume-btn" class="primary-btn">Resume</button>
+    </div>
+  </section>
+
+  <!-- End-of-sortie overlay (win and lose share the card) -->
+  <section id="end-screen" class="overlay hidden">
+    <div class="card">
+      <h2 id="end-title">Sortie complete</h2>
+      <p id="end-stars" class="stars"></p>
+      <p id="end-reason" class="tagline"></p>
+      <dl id="end-stats" class="stats"></dl>
+      <button id="again-btn" class="primary-btn">Fly again</button>
+      <p class="hint">Press R to restart</p>
+    </div>
+  </section>
+
+  <!-- Touch controls for small screens -->
+  <div id="touch-controls" aria-hidden="true">
+    <div class="touch-cluster left">
+      <button class="touch-btn" id="touch-left">◀</button>
+      <button class="touch-btn" id="touch-right">▶</button>
+    </div>
+    <div class="touch-cluster right">
+      <button class="touch-btn" id="touch-up">▲</button>
+      <button class="touch-btn" id="touch-down">▼</button>
+      <button class="touch-btn wide" id="touch-brake">BRAKE</button>
+      <button class="touch-btn wide" id="touch-throttle">THR +</button>
+    </div>
+  </div>
+
+  <div id="corner-buttons">
+    <button id="mute-btn" title="Mute (M)">Sound: on</button>
+    <button id="pause-btn" title="Pause (P)">Pause</button>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
