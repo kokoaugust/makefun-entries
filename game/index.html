@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Mail Run — a night flight game</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Aurora Mail Run flight game canvas"></canvas>
+  <div id="overlay" class="overlay">
+    <h1 id="overlay-title">Aurora Mail Run</h1>
+    <p id="overlay-text">Fly the night post route under the aurora. Drop five parcels, photograph three landmarks, and land on the ice runway.</p>
+    <div class="buttons">
+      <button id="start-btn" type="button">Fly — Calm</button>
+      <button type="button" data-difficulty="1">Fly — Breezy</button>
+      <button type="button" data-difficulty="2">Fly — Blizzard</button>
+      <button id="restart-btn" type="button">Restart sortie</button>
+    </div>
+    <p class="hint">Keyboard: arrows/WASD fly · Shift/Ctrl throttle · Space drop · F photo · B airbrake · P pause · R restart · M mute · G demo pilot. Mouse: hold and move to steer.</p>
+  </div>
+  <div id="touch-controls" aria-label="Touch flight controls">
+    <div class="cluster">
+      <button type="button" data-touch="roll-left">◀</button>
+      <button type="button" data-touch="pitch-up">▲</button>
+      <button type="button" data-touch="pitch-down">▼</button>
+      <button type="button" data-touch="roll-right">▶</button>
+    </div>
+    <div class="cluster">
+      <button type="button" data-touch="drop">DROP</button>
+      <button type="button" data-touch="photo">PHOTO</button>
+    </div>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

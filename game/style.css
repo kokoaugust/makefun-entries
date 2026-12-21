@@ -1,0 +1,98 @@
+/* Aurora Mail Run — page chrome around the canvas. The game itself is
+   painted on the canvas; this sheet only frames it and styles the
+   start overlay and touch buttons. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #050b1c;
+  color: #eaf6ff;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid;
+  place-items: center;
+}
+
+#stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+}
+
+#game {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #0b1e3d;
+  border-radius: 10px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  touch-action: none;
+}
+
+.overlay {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  width: min(680px, 92%);
+  text-align: center;
+  background: rgba(5, 12, 28, 0.72);
+  border: 1px solid rgba(140, 200, 255, 0.35);
+  border-radius: 14px;
+  padding: 18px 22px 14px;
+}
+
+.overlay.hidden { display: none; }
+
+.overlay h1 {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 3.4vw, 34px);
+  letter-spacing: 0.04em;
+  color: #ffd166;
+}
+
+.overlay p { margin: 6px 0; line-height: 1.45; }
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 12px 0 6px;
+}
+
+.buttons button,
+#touch-controls button {
+  background: #173a5e;
+  color: #eaf6ff;
+  border: 1px solid rgba(140, 200, 255, 0.5);
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.buttons button:hover,
+#touch-controls button:active { background: #1f4d7a; }
+
+.hint { font-size: 12.5px; color: #bcd8f5; }
+
+#touch-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 118px;
+  display: none;
+  justify-content: space-between;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+#touch-controls .cluster { display: flex; gap: 6px; pointer-events: auto; }
+
+@media (max-width: 760px) {
+  #touch-controls { display: flex; }
+  .overlay { bottom: 22%; padding: 12px; }
+  .hint { display: none; }
+}
