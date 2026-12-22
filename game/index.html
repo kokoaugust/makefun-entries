@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Last Cable Car — an escape room</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <header id="hud">
+    <div id="title-block">
+      <h1>The Last Cable Car</h1>
+      <p id="subtitle">One cabin, three locks, and the roof hatch.</p>
+    </div>
+    <div id="stats" aria-label="Run statistics">
+      <span class="stat"><label>Time</label><strong id="stat-time">0:00</strong></span>
+      <span class="stat"><label>Moves</label><strong id="stat-moves">0</strong></span>
+      <span class="stat"><label>Locks</label><strong id="stat-locks">0 / 3</strong></span>
+    </div>
+    <nav id="actions">
+      <button id="btn-hint" type="button">Hint</button>
+      <button id="btn-sound" type="button" aria-pressed="false">Sound on</button>
+      <button id="btn-restart" type="button">Restart</button>
+    </nav>
+  </header>
+
+  <section id="room-wrap">
+    <canvas id="room" width="1280" height="720" aria-label="The cable car cabin. Click objects to inspect them."></canvas>
+    <div id="tooltip" hidden></div>
+  </section>
+
+  <p id="message" role="status" aria-live="polite"></p>
+
+  <footer id="inventory-bar">
+    <span id="inventory-label">Inventory</span>
+    <ul id="inventory"></ul>
+    <span id="keys-hint">Click to inspect · Esc closes a panel · H hint · M mute · R restart</span>
+  </footer>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
