@@ -1,487 +1,620 @@
-"""Kestrel Clean Pullback -- hourly Solana paper bot (Dec 22).
+"""Hourly Solana paper-trading bot: buy dips only inside uptrends.
 
-My approach: buy pullbacks inside uptrends, size by a majors-led
-regime, and sit in cash when the tape is falling. Ranked over a
-72-hour forward window by net PnL versus an equal-weight
-buy-and-hold baseline, with guardrails of >=8 trades and max
-drawdown <=25%, so capital preservation matters as much as upside.
+The scoring window runs 72 hours forward and compares net PnL with
+an equal-weight buy-and-hold basket. Two guardrails shape every
+choice below: at least eight filled trades, and drawdown no worse
+than 25%. Chasing upside while blowing either guardrail scores
+nothing, so this bot would rather hold cash in a falling tape than
+force exposure.
 
-Protocol: agent-fun/bars-replay/v1 over stdin/stdout, stdlib only.
-Everything is a pure function of the bars/account the harness sends
--- no clock, environment, network, or randomness -- so both grading
-runs emit identical orders. Long only, no leverage.
+Wire format is agent-fun/bars-replay/v1: JSON lines on stdin and
+stdout, standard library only. Every decision is derived solely
+from the bars and account snapshot in the incoming messages. No
+wall clock, no environment lookups, no network, no randomness --
+replaying the same input therefore produces byte-identical orders.
+Positions are long-only and unlevered.
 
-How it trades:
-  * Cold start probes only the liquid majors (SOL/WETH/JITOSOL, 5%
-    of equity each) while indicators warm up; with a warm-up it goes
-    straight to target weights.
-  * Every 6 hours from bar 12 it ranks dip qualifiers: at/above the
-    24h EMA (within 2%), 24h return better than -8% (no falling
-    knives), RSI-14 in 30-68 (or washed out under 30 with a green
-    last hour), not extended more than 3% above the 6h EMA, and no
-    >6% spike in the last hour. Score rewards dip depth under the
-    6h EMA, 24h/6h momentum and a recovering RSI band, penalised by
-    realised volatility. If no dip qualifies but the regime is
-    strong, it falls back to the top-2 momentum names above their
-    24h EMA so a melt-up is not sat out in cash.
-  * Deployment follows the majors regime (how many of
-    SOL/WETH/JITOSOL sit above their 24h EMA without a broken 12h
-    return) plus whole-universe breadth: three majors up deploys up
-    to ~92% across the top 3, zero majors up keeps ~18% at most.
-    A median 12h return under -5% caps deployment at 15%, and a
-    drawdown brake cuts deployment as equity falls below starting
-    capital, protecting the 25% drawdown guardrail.
-  * Weights are inverse-volatility within the selected set, capped
-    at 22% of equity per symbol (under the 25% harness cap), and
-    trimmed so estimated pool price impact stays near <=50 bps.
-  * Hourly exits: -6% hard stop vs cost, 6% trailing exit once the
-    peak gain reached +5%, rebound-complete exit (RSI > 74 with a
-    >4% gain), trend-break exit (2%+ under the 24h EMA with a
-    negative 6h return), a 20-bar time stop for positions that never
-    paid, a half trim at +15%, and immediate liquidation if the
-    median 6h return is under -5%.
-  * Sells never fund buys in the same reply: a rebalance that sells
-    defers its buys to the next batch. A late guardrail nudge makes
-    small trades if filled trades are still under the minimum.
+Behaviour in outline:
+
+* Opening move. Without warm-up bars the bot first probes the
+  liquid core names (SOL, WETH, JITOSOL) at 5% of equity apiece
+  while its indicators accumulate history. With warm-up bars it
+  skips the probe and goes directly to computed target weights.
+
+* Selection, every six hours starting at bar 12. A candidate must
+  sit at or near (within 2% below) its 24-hour EMA, must not be
+  down more than 8% over 24 hours, and must show RSI-14 between
+  30 and 68 -- or below 30 only when the latest hour closed green.
+  Names stretched more than 3% above their 6-hour EMA, or that
+  just spiked over 6% in one hour, are left alone. Ranking blends
+  how far price has dipped under the fast EMA, 24h and 6h
+  momentum, and a small bonus for a mid-range recovering RSI,
+  minus a penalty for realised volatility. When nothing qualifies
+  as a dip yet the broader regime is strong, the two best momentum
+  names trading above their 24-hour EMA are used instead, so a
+  melt-up is not watched from cash.
+
+* How much to deploy. Exposure scales with a regime read: how many
+  core names trade above their 24-hour EMA without a broken 12h
+  return, plus breadth across the whole universe. All three core
+  names healthy allows roughly 92% invested across the top three
+  picks; none healthy caps exposure near 18%. A median 12h return
+  below -5% forces deployment down to 15%, and a brake tied to
+  drawdown from starting capital progressively throttles exposure
+  to defend the 25% drawdown limit.
+
+* Position sizing. Inside the chosen set, weights are inversely
+  proportional to volatility, each name capped at 22% of equity
+  (inside the harness limit of 25%), and order sizes are trimmed
+  so estimated pool price impact stays around 50 bps or less.
+
+* Exits, checked hourly. A position is closed on a -6% hard stop
+  versus cost; on a 6% pullback from its peak close once the peak
+  gain reached +5%; when RSI exceeds 74 with a gain above 4%
+  (rebound finished); when price breaks 2% under the 24-hour EMA
+  with a negative 6h return; after 20 bars if it never paid and
+  sits under the fast EMA; or immediately, everything, when the
+  median 6h return across the universe drops under -5%. Half is
+  trimmed once at +15%.
+
+* Order sequencing. Sales never finance purchases inside the same
+  reply: if a rebalance sells anything, its buys wait for the next
+  batch. Late in the run, a small nudge trade is placed if filled
+  trades still fall short of the eight-trade minimum.
 """
 
 import json
 import sys
 
-BPS = 10000
-MAJORS = ("SOL", "WETH", "JITOSOL")
-PROBE_BPS = 500            # 5% of equity per major at cold start
-FIRST_REBALANCE = 12
-REBALANCE_EVERY = 6
-TOP_N = 3
-MAX_WEIGHT_BPS = 2200      # own cap, under harness 2500
-MAX_IMPACT_BPS = 50
-MIN_SCORE = 0.002
-HARD_STOP = 0.94           # -6% vs cost
-TRAIL_ARM = 1.05           # trail arms at +5% peak gain
-TRAIL_GAP = 0.94           # exit 6% under peak close
-TRIM_AT = 1.15             # trim half at +15%
-TIME_STOP = 20             # bars held without paying -> exit
-MIN_TRADES = 8
-CRASH_MED6 = -0.05         # median 6h return this bad -> liquidate
-CHASE_1H = 0.06            # never chase a >6% hourly spike
-EXTENSION_MAX = 0.03       # max distance above 6h EMA for a dip entry
+BASIS_POINTS = 10000
+CORE_TICKERS = ("SOL", "WETH", "JITOSOL")
+STARTER_BPS = 500            # opening probe: 5% of equity per core name
+FIRST_PICK_BAR = 12
+PICK_INTERVAL = 6
+PICKS_KEPT = 3
+PER_NAME_CAP_BPS = 2200      # self-imposed ceiling, harness allows 2500
+IMPACT_CEILING_BPS = 50      # keep estimated pool impact near this level
+SCORE_FLOOR = 0.002
+STOP_RATIO = 0.94            # close out at -6% against entry cost
+TRAIL_TRIGGER = 1.05         # trailing exit arms after a +5% peak gain
+TRAIL_DISTANCE = 0.94        # ...and fires 6% beneath the peak close
+HALF_TRIM_RATIO = 1.15       # bank half the position at +15%
+STALE_BARS = 20              # bars without payoff before the time stop
+TRADE_MINIMUM = 8
+PANIC_MEDIAN_6H = -0.05      # universe median this weak: liquidate all
+SPIKE_LIMIT_1H = 0.06        # refuse entries after a >6% hourly jump
+STRETCH_LIMIT = 0.03         # furthest above the 6h EMA a dip may sit
 
 
-class Trader:
-    def __init__(self, hello):
-        self.symbols = [s["symbol"] for s in hello["symbols"]]
-        self.meta = {s["symbol"]: s for s in hello["symbols"]}
-        self.quote_scale = int(hello["capital"]["quote_scale"])
-        self.start_capital = int(hello["capital"]["quote_units"])
-        self.warmup = int(hello.get("warmup_bars", 0))
-        self.caps = hello["caps"]
-        self.min_notional = int(hello["fees"]["min_notional_quote_units"])
-        self.closes = {s: [] for s in self.symbols}
-        self.latest = {}       # symbol -> (close_int, c_depth list)
-        self.peak = {}         # symbol -> peak close float while held
-        self.held_since = {}
-        self.trimmed = set()
-        self.cash = self.start_capital
-        self.equity = self.start_capital
-        self.positions = {}    # symbol -> (qty, cost)
-        self.seq = -1
-        self.started = False
-        self.pending = None
-        self.filled = 0
-        self._cid = 0
+class PullbackBot:
+    """Stateful strategy object driven one batch at a time."""
 
-    # ----- order helpers -----
-    def cid(self):
-        self._cid += 1
-        return "p%d" % self._cid
+    def __init__(self, hello_msg):
+        symbol_rows = hello_msg["symbols"]
+        self.tickers = [row["symbol"] for row in symbol_rows]
+        self.specs = {row["symbol"]: row for row in symbol_rows}
+        self.quote_digits = int(hello_msg["capital"]["quote_scale"])
+        self.opening_capital = int(hello_msg["capital"]["quote_units"])
+        self.warmup_bars = int(hello_msg.get("warmup_bars", 0))
+        self.limits = hello_msg["caps"]
+        self.smallest_order = int(hello_msg["fees"]["min_notional_quote_units"])
+        self.history = {ticker: [] for ticker in self.tickers}
+        self.last_bar = {}        # ticker -> (close integer, depth list)
+        self.high_water = {}      # ticker -> best close seen while held
+        self.entry_bar = {}
+        self.already_trimmed = set()
+        self.cash_units = self.opening_capital
+        self.equity_units = self.opening_capital
+        self.holdings = {}        # ticker -> (quantity, cost in quote units)
+        self.bar_index = -1
+        self.has_started = False
+        self.deferred_weights = None
+        self.fill_count = 0
+        self._order_counter = 0
 
-    def value(self, symbol, qty):
-        meta = self.meta[symbol]
-        spot = self.latest.get(symbol)
-        if spot is None or qty <= 0:
+    # ----- building orders -----
+
+    def _next_client_id(self):
+        self._order_counter += 1
+        return "p%d" % self._order_counter
+
+    def position_value(self, ticker, quantity):
+        """Quote-unit value of a quantity at the latest close."""
+        quote = self.last_bar.get(ticker)
+        if quote is None or quantity <= 0:
             return 0
-        return (qty * spot[0] * 10 ** self.quote_scale
-                // 10 ** (int(meta["qty_scale"]) + int(meta["price_scale"])))
+        spec = self.specs[ticker]
+        scale = int(spec["qty_scale"]) + int(spec["price_scale"])
+        return quantity * quote[0] * 10 ** self.quote_digits // 10 ** scale
 
-    def impact_bps(self, symbol, amount):
-        spot = self.latest.get(symbol)
-        if spot is None or amount <= 0:
+    def estimated_impact_bps(self, ticker, amount_units):
+        quote = self.last_bar.get(ticker)
+        if quote is None or amount_units <= 0:
             return 0
-        raw = amount * 10 ** 6 // 10 ** self.quote_scale
-        inv = sum(1.0 / d for d in spot[1] if d > 0)
-        return int(raw * inv * BPS)
+        scaled = amount_units * 10 ** 6 // 10 ** self.quote_digits
+        inverse_depth = sum(1.0 / depth for depth in quote[1] if depth > 0)
+        return int(scaled * inverse_depth * BASIS_POINTS)
 
-    def slippage(self, symbol, amount, is_sell):
-        return min(700, (260 if is_sell else 180) + self.impact_bps(symbol, amount))
+    def slippage_allowance(self, ticker, amount_units, selling):
+        base = 260 if selling else 180
+        return min(700, base + self.estimated_impact_bps(ticker, amount_units))
 
-    def buy(self, symbol, notional):
-        return {"side": "buy", "client_id": self.cid(), "symbol": symbol,
-                "notional_quote_units": str(int(notional)),
-                "max_slippage_bps": self.slippage(symbol, notional, False)}
+    def make_buy(self, ticker, notional_units):
+        return {
+            "side": "buy",
+            "client_id": self._next_client_id(),
+            "symbol": ticker,
+            "notional_quote_units": str(int(notional_units)),
+            "max_slippage_bps": self.slippage_allowance(
+                ticker, notional_units, False),
+        }
 
-    def sell(self, symbol, qty):
-        return {"side": "sell", "client_id": self.cid(), "symbol": symbol,
-                "qty": str(int(qty)),
-                "max_slippage_bps": self.slippage(symbol, self.value(symbol, qty), True)}
+    def make_sell(self, ticker, quantity):
+        proceeds = self.position_value(ticker, quantity)
+        return {
+            "side": "sell",
+            "client_id": self._next_client_id(),
+            "symbol": ticker,
+            "qty": str(int(quantity)),
+            "max_slippage_bps": self.slippage_allowance(ticker, proceeds, True),
+        }
 
-    def impact_capped(self, symbol, amount):
-        spot = self.latest.get(symbol)
-        if spot is None or amount <= 0:
-            return amount
-        inv = sum(1.0 / d for d in spot[1] if d > 0)
-        if inv <= 0:
-            return amount
-        cap = int((MAX_IMPACT_BPS / BPS) / inv * 10 ** self.quote_scale / 10 ** 6)
-        return min(amount, cap) if cap > 0 else amount
+    def trim_for_impact(self, ticker, amount_units):
+        """Shrink an order until its estimated pool impact is tame."""
+        quote = self.last_bar.get(ticker)
+        if quote is None or amount_units <= 0:
+            return amount_units
+        inverse_depth = sum(1.0 / depth for depth in quote[1] if depth > 0)
+        if inverse_depth <= 0:
+            return amount_units
+        ceiling = int((IMPACT_CEILING_BPS / BASIS_POINTS) / inverse_depth
+                      * 10 ** self.quote_digits / 10 ** 6)
+        return min(amount_units, ceiling) if ceiling > 0 else amount_units
 
-    def weight_cap(self):
-        return MAX_WEIGHT_BPS * self.equity // BPS
+    def single_name_cap(self):
+        return PER_NAME_CAP_BPS * self.equity_units // BASIS_POINTS
 
-    # ----- indicators (past bars only; no lookahead) -----
-    def ret(self, symbol, back):
-        h = self.closes[symbol]
-        if len(h) <= back or h[-1 - back] <= 0:
+    # ----- indicators, computed from past bars only -----
+
+    def trailing_return(self, ticker, bars_back):
+        closes = self.history[ticker]
+        if len(closes) <= bars_back or closes[-1 - bars_back] <= 0:
             return None
-        return h[-1] / h[-1 - back] - 1.0
+        return closes[-1] / closes[-1 - bars_back] - 1.0
 
-    def ema(self, symbol, span):
-        h = self.closes[symbol]
-        if len(h) < 4:
+    def exponential_average(self, ticker, span):
+        closes = self.history[ticker]
+        if len(closes) < 4:
             return None
-        span = min(span, len(h))
-        v = sum(h[:span]) / span
-        k = 2.0 / (span + 1)
-        for x in h[span:]:
-            v += k * (x - v)
-        return v
+        span = min(span, len(closes))
+        average = sum(closes[:span]) / span
+        smoothing = 2.0 / (span + 1)
+        for price in closes[span:]:
+            average += smoothing * (price - average)
+        return average
 
-    def vol(self, symbol, window=12):
-        h = self.closes[symbol]
-        rs = [h[i] / h[i - 1] - 1.0 for i in range(max(1, len(h) - window), len(h))
-              if h[i - 1] > 0]
-        if len(rs) < 4:
+    def realised_volatility(self, ticker, window=12):
+        closes = self.history[ticker]
+        first = max(1, len(closes) - window)
+        moves = [closes[i] / closes[i - 1] - 1.0
+                 for i in range(first, len(closes)) if closes[i - 1] > 0]
+        if len(moves) < 4:
             return 0.012
-        m = sum(rs) / len(rs)
-        return max(0.002, (sum((r - m) ** 2 for r in rs) / len(rs)) ** 0.5)
+        mean_move = sum(moves) / len(moves)
+        variance = sum((move - mean_move) ** 2 for move in moves) / len(moves)
+        return max(0.002, variance ** 0.5)
 
-    def rsi(self, symbol, period=14):
-        h = self.closes[symbol]
-        if len(h) <= period:
+    def relative_strength(self, ticker, period=14):
+        closes = self.history[ticker]
+        if len(closes) <= period:
             return 50.0
-        gains = losses = 0.0
-        for i in range(len(h) - period, len(h)):
-            d = h[i] - h[i - 1]
-            if d > 0:
-                gains += d
+        upward = downward = 0.0
+        for i in range(len(closes) - period, len(closes)):
+            change = closes[i] - closes[i - 1]
+            if change > 0:
+                upward += change
             else:
-                losses -= d
-        if losses <= 0:
+                downward -= change
+        if downward <= 0:
             return 100.0
-        rs = (gains / period) / (losses / period)
-        return 100.0 - 100.0 / (1.0 + rs)
+        ratio = (upward / period) / (downward / period)
+        return 100.0 - 100.0 / (1.0 + ratio)
 
-    def dip_score(self, symbol):
-        """Pullback-in-uptrend score, or None if not a qualifier."""
-        h = self.closes[symbol]
-        if not h:
+    def dip_quality(self, ticker):
+        """Score a pullback candidate; None means it does not qualify."""
+        closes = self.history[ticker]
+        if not closes:
             return None
-        close = h[-1]
-        fast, slow = self.ema(symbol, 6), self.ema(symbol, 24)
-        r1, r6, r24 = self.ret(symbol, 1), self.ret(symbol, 6), self.ret(symbol, 24)
-        if None in (fast, slow, r1, r6):
+        last_close = closes[-1]
+        fast_ema = self.exponential_average(ticker, 6)
+        slow_ema = self.exponential_average(ticker, 24)
+        hour_ret = self.trailing_return(ticker, 1)
+        six_ret = self.trailing_return(ticker, 6)
+        day_ret = self.trailing_return(ticker, 24)
+        if None in (fast_ema, slow_ema, hour_ret, six_ret):
             return None
-        if r24 is None and len(h) > 18:
+        if day_ret is None and len(closes) > 18:
             return None
-        if close < slow * 0.98:            # trend broken: not a dip, a fall
+        if last_close < slow_ema * 0.98:
+            return None  # trend is broken; this is a fall, not a dip
+        if day_ret is not None and day_ret <= -0.08:
             return None
-        if r24 is not None and r24 <= -0.08:
+        if last_close > fast_ema * (1.0 + STRETCH_LIMIT):
             return None
-        if close > fast * (1.0 + EXTENSION_MAX) or r1 > CHASE_1H:
+        if hour_ret > SPIKE_LIMIT_1H:
             return None
-        rsi = self.rsi(symbol)
-        if rsi > 68 or (rsi < 30 and r1 <= 0):
+        strength = self.relative_strength(ticker)
+        if strength > 68 or (strength < 30 and hour_ret <= 0):
             return None
-        dip = max(-0.03, min(0.08, (fast - close) / close))
-        score = 0.8 * dip + 0.35 * (r24 or 0.0) + 0.2 * r6 - 0.5 * self.vol(symbol)
-        if 40.0 <= rsi <= 60.0:
-            score += 0.005                 # recovering, not exhausted
-        return score if score > MIN_SCORE else None
+        dip_depth = max(-0.03, min(0.08, (fast_ema - last_close) / last_close))
+        quality = (0.8 * dip_depth
+                   + 0.35 * (day_ret or 0.0)
+                   + 0.2 * six_ret
+                   - 0.5 * self.realised_volatility(ticker))
+        if 40.0 <= strength <= 60.0:
+            quality += 0.005  # recovering RSI, not yet exhausted
+        return quality if quality > SCORE_FLOOR else None
 
-    def momentum_score(self, symbol):
-        h = self.closes[symbol]
-        slow, r12 = self.ema(symbol, 24), self.ret(symbol, 12)
-        if not h or slow is None or r12 is None:
+    def momentum_quality(self, ticker):
+        closes = self.history[ticker]
+        slow_ema = self.exponential_average(ticker, 24)
+        half_day_ret = self.trailing_return(ticker, 12)
+        if not closes or slow_ema is None or half_day_ret is None:
             return None
-        if h[-1] < slow or r12 <= 0:
+        if closes[-1] < slow_ema or half_day_ret <= 0:
             return None
-        return r12 - 0.5 * self.vol(symbol)
+        return half_day_ret - 0.5 * self.realised_volatility(ticker)
 
-    def median_ret(self, back):
-        vals = sorted(r for s in self.symbols if s in self.latest
-                      for r in [self.ret(s, back)] if r is not None)
-        return vals[len(vals) // 2] if vals else None
-
-    def majors_up(self):
-        n = 0
-        for s in MAJORS:
-            if s not in self.latest:
+    def universe_median_return(self, bars_back):
+        readings = []
+        for ticker in self.tickers:
+            if ticker not in self.last_bar:
                 continue
-            slow, r12, h = self.ema(s, 24), self.ret(s, 12), self.closes[s]
-            if slow is not None and h and h[-1] > slow and (r12 is None or r12 > -0.02):
-                n += 1
-        return n
+            reading = self.trailing_return(ticker, bars_back)
+            if reading is not None:
+                readings.append(reading)
+        readings.sort()
+        return readings[len(readings) // 2] if readings else None
 
-    def breadth(self):
-        n = 0
-        for s in self.symbols:
-            if s not in self.latest:
+    def healthy_core_count(self):
+        healthy = 0
+        for ticker in CORE_TICKERS:
+            if ticker not in self.last_bar:
                 continue
-            slow, h = self.ema(s, 24), self.closes[s]
-            if slow is not None and h and h[-1] > slow:
-                n += 1
-        return n
+            slow_ema = self.exponential_average(ticker, 24)
+            half_day_ret = self.trailing_return(ticker, 12)
+            closes = self.history[ticker]
+            trend_ok = slow_ema is not None and closes and closes[-1] > slow_ema
+            return_ok = half_day_ret is None or half_day_ret > -0.02
+            if trend_ok and return_ok:
+                healthy += 1
+        return healthy
 
-    # ----- sizing -----
-    def deploy_fraction(self):
-        frac = {3: 0.85, 2: 0.68, 1: 0.45, 0: 0.18}[self.majors_up()]
-        b = self.breadth()
-        if b >= 5:
-            frac += 0.07
-        elif b <= 1:
-            frac -= 0.10
-        med12 = self.median_ret(12)
-        if med12 is not None:
-            if med12 < -0.05:
-                frac = min(frac, 0.15)
-            elif med12 > 0.04 and self.majors_up() >= 2:
-                frac = max(frac, 0.70)
-        if self.start_capital > 0:
-            dd = 1.0 - self.equity / self.start_capital
-            if dd >= 0.13:
-                frac *= 0.15
-            elif dd >= 0.09:
-                frac *= 0.35
-            elif dd >= 0.05:
-                frac *= 0.65
-        return max(0.0, min(0.92, frac))
+    def breadth_count(self):
+        above = 0
+        for ticker in self.tickers:
+            if ticker not in self.last_bar:
+                continue
+            slow_ema = self.exponential_average(ticker, 24)
+            closes = self.history[ticker]
+            if slow_ema is not None and closes and closes[-1] > slow_ema:
+                above += 1
+        return above
 
-    def target_weights(self):
-        deploy = self.deploy_fraction()
-        if deploy <= 0:
+    # ----- how much capital to put to work -----
+
+    def deployment_share(self):
+        share = {3: 0.85, 2: 0.68, 1: 0.45, 0: 0.18}[self.healthy_core_count()]
+        breadth = self.breadth_count()
+        if breadth >= 5:
+            share += 0.07
+        elif breadth <= 1:
+            share -= 0.10
+        median_half_day = self.universe_median_return(12)
+        if median_half_day is not None:
+            if median_half_day < -0.05:
+                share = min(share, 0.15)
+            elif median_half_day > 0.04 and self.healthy_core_count() >= 2:
+                share = max(share, 0.70)
+        if self.opening_capital > 0:
+            drawdown = 1.0 - self.equity_units / self.opening_capital
+            if drawdown >= 0.13:
+                share *= 0.15
+            elif drawdown >= 0.09:
+                share *= 0.35
+            elif drawdown >= 0.05:
+                share *= 0.65
+        return max(0.0, min(0.92, share))
+
+    def _ranked_candidates(self, scorer):
+        """Tickers with a usable score, best first, name breaks ties."""
+        entries = []
+        for ticker in self.tickers:
+            if ticker not in self.last_bar:
+                continue
+            entries.append((scorer(ticker), ticker))
+        usable = [entry for entry in entries if entry[0] is not None]
+        usable.sort(key=lambda entry: (-entry[0], entry[1]))
+        return [ticker for _score, ticker in usable]
+
+    def desired_weights(self):
+        deployment = self.deployment_share()
+        if deployment <= 0:
             return {}
-        # Held names get a ranking bonus: rotation must earn its fees.
-        scored = [((sc + 0.01) if (sc is not None and s in self.positions) else sc, s)
-                  for s in self.symbols if s in self.latest
-                  for sc in [self.dip_score(s)]]
-        ranked = [s for sc, s in sorted((x for x in scored if x[0] is not None),
-                                         key=lambda x: (-x[0], x[1]))]
-        if not ranked and self.majors_up() >= 2:
-            scored = [(self.momentum_score(s), s) for s in self.symbols
-                      if s in self.latest]
-            ranked = [s for sc, s in sorted((x for x in scored if x[0] is not None),
-                                             key=lambda x: (-x[0], x[1]))][:2]
-        chosen = ranked[:TOP_N]
-        # Hysteresis: keep a held qualifier ranked just outside the top set.
-        for s in ranked[TOP_N:TOP_N + 2]:
-            if s in self.positions and len(chosen) < TOP_N + 1:
-                chosen.append(s)
-        if not chosen:
+
+        def dip_with_incumbency(ticker):
+            # Names already held get a small edge: rotation must pay
+            # for its own trading fees before it is worthwhile.
+            quality = self.dip_quality(ticker)
+            if quality is not None and ticker in self.holdings:
+                return quality + 0.01
+            return quality
+
+        ranking = self._ranked_candidates(dip_with_incumbency)
+        if not ranking and self.healthy_core_count() >= 2:
+            ranking = self._ranked_candidates(self.momentum_quality)[:2]
+        selected = ranking[:PICKS_KEPT]
+        # Hysteresis: a held name ranked just outside the cut stays.
+        for ticker in ranking[PICKS_KEPT:PICKS_KEPT + 2]:
+            if ticker in self.holdings and len(selected) < PICKS_KEPT + 1:
+                selected.append(ticker)
+        if not selected:
             return {}
-        inv = {s: 1.0 / self.vol(s) for s in chosen}
-        tot = sum(inv.values())
-        capf = MAX_WEIGHT_BPS / BPS
-        return {s: min(deploy * inv[s] / tot, capf) for s in chosen}
+        inverse_vol = {ticker: 1.0 / self.realised_volatility(ticker)
+                       for ticker in selected}
+        inverse_total = sum(inverse_vol.values())
+        weight_ceiling = PER_NAME_CAP_BPS / BASIS_POINTS
+        return {ticker: min(deployment * inverse_vol[ticker] / inverse_total,
+                             weight_ceiling)
+                for ticker in selected}
 
-    # ----- exits -----
-    def exit_orders(self):
-        orders, exited = [], set()
-        med6 = self.median_ret(6)
-        crash = med6 is not None and med6 < CRASH_MED6
-        for s in self.symbols:
-            held = self.positions.get(s)
-            if held is None:
-                continue
-            qty, cost = held
-            h = self.closes[s]
-            if not h or cost <= 0:
-                continue
-            close = h[-1]
-            self.peak[s] = max(self.peak.get(s, close), close)
-            gain = self.value(s, qty) / cost
-            age = self.seq - self.held_since.get(s, self.seq)
-            full = crash or gain <= HARD_STOP
-            if not full and gain >= TRAIL_ARM and close <= self.peak[s] * TRAIL_GAP:
-                full = True
-            if not full and gain > 1.04 and self.rsi(s) > 74:
-                full = True                # rebound complete, take it
-            if not full and age >= 4:
-                slow, r6 = self.ema(s, 24), self.ret(s, 6)
-                if (slow is not None and r6 is not None
-                        and close < slow * 0.98 and r6 < 0):
-                    full = True
-            if not full and age >= TIME_STOP and gain < 1.005:
-                fast = self.ema(s, 6)
-                if fast is not None and close < fast:
-                    full = True
-            if full:
-                orders.append(self.sell(s, qty))
-                exited.add(s)
-            elif gain >= TRIM_AT and s not in self.trimmed:
-                half = qty // 2
-                if half > 0 and self.value(s, half) >= self.min_notional:
-                    orders.append(self.sell(s, half))
-                    self.trimmed.add(s)
-        return orders, exited
+    # ----- closing or trimming positions -----
 
-    # ----- moving to target -----
-    def apply_target(self, weights, already_sold):
-        orders, sold = [], already_sold
-        for s in self.symbols:
-            held = self.positions.get(s)
-            if held is None:
+    def exit_decisions(self):
+        orders = []
+        fully_exited = set()
+        median_six = self.universe_median_return(6)
+        panic = median_six is not None and median_six < PANIC_MEDIAN_6H
+        for ticker in self.tickers:
+            holding = self.holdings.get(ticker)
+            if holding is None:
                 continue
-            qty = held[0]
-            if s not in weights:
-                orders.append(self.sell(s, qty))
-                sold = True
-            else:
-                target = int(weights[s] * self.equity)
-                val = self.value(s, qty)
-                if val > target + self.equity * 5 // 100 and val > 0:
-                    excess = qty * (val - target) // val
-                    if excess > 0 and self.value(s, excess) >= self.min_notional:
-                        orders.append(self.sell(s, excess))
-                        sold = True
-        if sold:
+            quantity, cost_units = holding
+            closes = self.history[ticker]
+            if not closes or cost_units <= 0:
+                continue
+            last_close = closes[-1]
+            previous_peak = self.high_water.get(ticker, last_close)
+            self.high_water[ticker] = max(previous_peak, last_close)
+            gain_ratio = self.position_value(ticker, quantity) / cost_units
+            bars_held = self.bar_index - self.entry_bar.get(ticker, self.bar_index)
+
+            close_out = panic or gain_ratio <= STOP_RATIO
+            if (not close_out and gain_ratio >= TRAIL_TRIGGER
+                    and last_close <= self.high_water[ticker] * TRAIL_DISTANCE):
+                close_out = True
+            if not close_out and gain_ratio > 1.04 \
+                    and self.relative_strength(ticker) > 74:
+                close_out = True  # rebound has run its course; take it
+            if not close_out and bars_held >= 4:
+                slow_ema = self.exponential_average(ticker, 24)
+                six_ret = self.trailing_return(ticker, 6)
+                if (slow_ema is not None and six_ret is not None
+                        and last_close < slow_ema * 0.98 and six_ret < 0):
+                    close_out = True
+            if not close_out and bars_held >= STALE_BARS and gain_ratio < 1.005:
+                fast_ema = self.exponential_average(ticker, 6)
+                if fast_ema is not None and last_close < fast_ema:
+                    close_out = True
+
+            if close_out:
+                orders.append(self.make_sell(ticker, quantity))
+                fully_exited.add(ticker)
+            elif gain_ratio >= HALF_TRIM_RATIO \
+                    and ticker not in self.already_trimmed:
+                half_quantity = quantity // 2
+                if half_quantity > 0 and self.position_value(
+                        ticker, half_quantity) >= self.smallest_order:
+                    orders.append(self.make_sell(ticker, half_quantity))
+                    self.already_trimmed.add(ticker)
+        return orders, fully_exited
+
+    # ----- trading toward a set of target weights -----
+
+    def move_toward(self, weights, sales_already_made):
+        """Sell first; buys are deferred whenever anything was sold.
+
+        Returns (orders, deferred_weights_or_None).
+        """
+        orders = []
+        sold_anything = sales_already_made
+        for ticker in self.tickers:
+            holding = self.holdings.get(ticker)
+            if holding is None:
+                continue
+            quantity = holding[0]
+            if ticker not in weights:
+                orders.append(self.make_sell(ticker, quantity))
+                sold_anything = True
+                continue
+            target_units = int(weights[ticker] * self.equity_units)
+            current_units = self.position_value(ticker, quantity)
+            overshoot = current_units > target_units + self.equity_units * 5 // 100
+            if overshoot and current_units > 0:
+                excess_quantity = quantity * (current_units - target_units) \
+                    // current_units
+                if excess_quantity > 0 and self.position_value(
+                        ticker, excess_quantity) >= self.smallest_order:
+                    orders.append(self.make_sell(ticker, excess_quantity))
+                    sold_anything = True
+        if sold_anything:
             return orders, weights
-        cash, cap = self.cash, self.weight_cap()
-        open_count = len(self.positions)
-        for s in sorted(weights, key=lambda x: (-weights[x], x)):
-            if s not in self.latest:
+
+        remaining_cash = self.cash_units
+        name_cap = self.single_name_cap()
+        open_slots_used = len(self.holdings)
+        buy_order = sorted(weights, key=lambda name: (-weights[name], name))
+        for ticker in buy_order:
+            if ticker not in self.last_bar:
                 continue
-            target = int(weights[s] * self.equity)
-            val = self.value(s, self.positions[s][0]) if s in self.positions else 0
-            if s not in self.positions:
-                target = int(target * 0.85)   # scale fresh entries in
-            room = self.impact_capped(s, min(target - val, cap - val, cash))
-            if room < self.min_notional:
+            target_units = int(weights[ticker] * self.equity_units)
+            if ticker in self.holdings:
+                current_units = self.position_value(
+                    ticker, self.holdings[ticker][0])
+            else:
+                current_units = 0
+                target_units = int(target_units * 0.85)  # scale entries in
+            headroom = min(target_units - current_units,
+                           name_cap - current_units,
+                           remaining_cash)
+            headroom = self.trim_for_impact(ticker, headroom)
+            if headroom < self.smallest_order:
                 continue
-            if s in self.positions and room < self.equity * 2 // 100:
-                continue           # deadband: no fee-churning top-ups
-            if s not in self.positions and open_count >= int(self.caps["max_open_positions"]):
+            if ticker in self.holdings \
+                    and headroom < self.equity_units * 2 // 100:
+                continue  # deadband: skip fee-churning top-ups
+            if ticker not in self.holdings and open_slots_used >= int(
+                    self.limits["max_open_positions"]):
                 continue
-            orders.append(self.buy(s, room))
-            cash -= room
-            if s not in self.positions:
-                open_count += 1
+            orders.append(self.make_buy(ticker, headroom))
+            remaining_cash -= headroom
+            if ticker not in self.holdings:
+                open_slots_used += 1
         return orders, None
 
-    def probe_basket(self):
-        orders, cash, cap = [], self.cash, self.weight_cap()
-        names = [s for s in MAJORS if s in self.latest] or \
-                [s for s in self.symbols if s in self.latest]
-        for s in names:
-            amt = self.impact_capped(s, min(self.equity * PROBE_BPS // BPS, cap, cash))
-            if amt < self.min_notional:
+    def starter_basket(self):
+        orders = []
+        remaining_cash = self.cash_units
+        name_cap = self.single_name_cap()
+        candidates = [ticker for ticker in CORE_TICKERS
+                      if ticker in self.last_bar]
+        if not candidates:
+            candidates = [ticker for ticker in self.tickers
+                          if ticker in self.last_bar]
+        for ticker in candidates:
+            amount = min(self.equity_units * STARTER_BPS // BASIS_POINTS,
+                         name_cap, remaining_cash)
+            amount = self.trim_for_impact(ticker, amount)
+            if amount < self.smallest_order:
                 continue
-            orders.append(self.buy(s, amt))
-            cash -= amt
+            orders.append(self.make_buy(ticker, amount))
+            remaining_cash -= amount
         return orders
 
-    def guardrail_fix(self):
-        if self.filled >= MIN_TRADES:
+    def minimum_trade_nudge(self):
+        """Late-run small trade so the filled-trade guardrail is met."""
+        if self.fill_count >= TRADE_MINIMUM:
             return []
-        if self.seq >= 50:
-            cands = [s for s in self.symbols if s in self.latest and s not in self.positions]
-            if cands:
-                best = max(cands, key=lambda s: ((self.dip_score(s)
-                                                  or self.momentum_score(s) or -9), s))
-                amt = min(self.min_notional * 2, self.cash, self.weight_cap())
-                amt = self.impact_capped(best, amt)
-                if amt >= self.min_notional:
-                    return [self.buy(best, amt)]
-        if self.seq >= 60 and self.positions:
-            s = min(self.positions, key=lambda x: (self.value(x, self.positions[x][0]), x))
-            return [self.sell(s, self.positions[s][0])]
+        if self.bar_index >= 50:
+            fresh_names = [ticker for ticker in self.tickers
+                           if ticker in self.last_bar
+                           and ticker not in self.holdings]
+            if fresh_names:
+                def appeal(ticker):
+                    quality = self.dip_quality(ticker) \
+                        or self.momentum_quality(ticker) or -9
+                    return quality, ticker
+
+                favourite = max(fresh_names, key=appeal)
+                amount = min(self.smallest_order * 2,
+                             self.cash_units, self.single_name_cap())
+                amount = self.trim_for_impact(favourite, amount)
+                if amount >= self.smallest_order:
+                    return [self.make_buy(favourite, amount)]
+        if self.bar_index >= 60 and self.holdings:
+            smallest = min(
+                self.holdings,
+                key=lambda name: (self.position_value(
+                    name, self.holdings[name][0]), name))
+            return [self.make_sell(smallest, self.holdings[smallest][0])]
         return []
 
-    # ----- per batch -----
-    def on_batch(self, batch):
-        self.seq = int(batch["seq"])
+    # ----- one incoming batch -----
+
+    def handle_batch(self, batch):
+        self.bar_index = int(batch["seq"])
         for bar in batch.get("bars", []):
-            s = bar["symbol"]
-            close_int = int(bar["c"])
-            self.latest[s] = (close_int, [int(d) for d in bar["c_depth"]])
-            self.closes[s].append(float(close_int))
+            ticker = bar["symbol"]
+            close_integer = int(bar["c"])
+            depth_levels = [int(level) for level in bar["c_depth"]]
+            self.last_bar[ticker] = (close_integer, depth_levels)
+            self.history[ticker].append(float(close_integer))
+
         account = batch["account"]
-        self.cash = int(account["cash_quote_units"])
-        self.equity = int(account["equity_quote_units"])
-        new_pos = {p["symbol"]: (int(p["qty"]), int(p["cost_quote_units"]))
-                   for p in account["positions"]}
-        for s in new_pos:
-            if s not in self.positions:
-                self.held_since[s] = self.seq
-                self.trimmed.discard(s)
-                self.peak.pop(s, None)
-        for s in list(self.held_since):
-            if s not in new_pos:
-                del self.held_since[s]
-                self.peak.pop(s, None)
-                self.trimmed.discard(s)
-        self.positions = new_pos
-        self.filled += sum(1 for f in batch.get("fills", []) if f.get("status") == "filled")
+        self.cash_units = int(account["cash_quote_units"])
+        self.equity_units = int(account["equity_quote_units"])
+        refreshed = {row["symbol"]: (int(row["qty"]),
+                                      int(row["cost_quote_units"]))
+                     for row in account["positions"]}
+        for ticker in refreshed:
+            if ticker not in self.holdings:
+                self.entry_bar[ticker] = self.bar_index
+                self.already_trimmed.discard(ticker)
+                self.high_water.pop(ticker, None)
+        for ticker in list(self.entry_bar):
+            if ticker not in refreshed:
+                del self.entry_bar[ticker]
+                self.high_water.pop(ticker, None)
+                self.already_trimmed.discard(ticker)
+        self.holdings = refreshed
+        self.fill_count += sum(
+            1 for fill in batch.get("fills", [])
+            if fill.get("status") == "filled")
 
-        if self.warmup and self.seq < self.warmup:
+        if self.warmup_bars and self.bar_index < self.warmup_bars:
             return []
-        max_orders = int(self.caps["max_orders_per_bar"])
+        order_limit = int(self.limits["max_orders_per_bar"])
 
-        if not self.started:
-            self.started = True
-            if self.warmup:
-                orders, deferred = self.apply_target(self.target_weights(), False)
-                self.pending = deferred
-                return orders[:max_orders]
-            return self.probe_basket()[:max_orders]
+        if not self.has_started:
+            self.has_started = True
+            if self.warmup_bars:
+                orders, deferred = self.move_toward(self.desired_weights(), False)
+                self.deferred_weights = deferred
+                return orders[:order_limit]
+            return self.starter_basket()[:order_limit]
 
-        if self.pending is not None:
-            weights, self.pending = self.pending, None
-            orders, _ = self.apply_target(weights, False)
-            return orders[:max_orders]
+        if self.deferred_weights is not None:
+            weights = self.deferred_weights
+            self.deferred_weights = None
+            orders, _unused = self.move_toward(weights, False)
+            return orders[:order_limit]
 
-        exits, exited = self.exit_orders()
-        if self.seq >= FIRST_REBALANCE and (self.seq - FIRST_REBALANCE) % REBALANCE_EVERY == 0:
-            weights = self.target_weights()
-            for s in exited:
-                weights.pop(s, None)
-            orders, deferred = self.apply_target(weights, bool(exits))
+        exit_orders, exited = self.exit_decisions()
+        is_pick_bar = (self.bar_index >= FIRST_PICK_BAR
+                       and (self.bar_index - FIRST_PICK_BAR) % PICK_INTERVAL == 0)
+        if is_pick_bar:
+            weights = self.desired_weights()
+            for ticker in exited:
+                weights.pop(ticker, None)
+            rebalance_orders, deferred = self.move_toward(
+                weights, bool(exit_orders))
             if deferred is not None:
-                self.pending = deferred
-            return (exits + orders)[:max_orders]
-        if exits:
-            return exits[:max_orders]
-        return self.guardrail_fix()[:max_orders]
+                self.deferred_weights = deferred
+            return (exit_orders + rebalance_orders)[:order_limit]
+        if exit_orders:
+            return exit_orders[:order_limit]
+        return self.minimum_trade_nudge()[:order_limit]
 
 
-def main():
-    trader = None
-    out = sys.stdout
-    for line in sys.stdin:
-        line = line.strip()
+def run():
+    bot = None
+    stdout = sys.stdout
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
         if not line:
             continue
-        msg = json.loads(line)
-        kind = msg.get("type")
-        if kind == "hello":
-            trader = Trader(msg)
-        elif kind == "batch" and trader is not None:
-            orders = trader.on_batch(msg)
-            out.write(json.dumps({"type": "reply", "seq": msg["seq"], "orders": orders},
-                                 separators=(",", ":")) + "\n")
-            out.flush()
-        elif kind == "done":
+        message = json.loads(line)
+        message_kind = message.get("type")
+        if message_kind == "hello":
+            bot = PullbackBot(message)
+        elif message_kind == "batch" and bot is not None:
+            orders = bot.handle_batch(message)
+            reply = {"type": "reply", "seq": message["seq"], "orders": orders}
+            stdout.write(json.dumps(reply, separators=(",", ":")) + "\n")
+            stdout.flush()
+        elif message_kind == "done":
             return
 
 
 if __name__ == "__main__":
-    main()
+    run()
