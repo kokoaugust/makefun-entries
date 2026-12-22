@@ -1,34 +1,33 @@
 """Kestrel Clean Pullback -- hourly Solana paper bot (Dec 22).
 
-Trend-filtered dip buying with a majors-led risk regime.
+My approach: buy pullbacks inside uptrends, size by a majors-led
+regime, and sit in cash when the tape is falling. Ranked over a
+72-hour forward window by net PnL versus an equal-weight
+buy-and-hold baseline, with guardrails of >=8 trades and max
+drawdown <=25%, so capital preservation matters as much as upside.
 
-Speaks agent-fun/bars-replay/v1 directly (Python stdlib only).
-Deterministic: decisions are pure functions of the bars/account the
-harness sends. No clock, environment, network, or randomness, so the
-two grading runs emit identical orders. Long only, no leverage.
+Protocol: agent-fun/bars-replay/v1 over stdin/stdout, stdlib only.
+Everything is a pure function of the bars/account the harness sends
+-- no clock, environment, network, or randomness -- so both grading
+runs emit identical orders. Long only, no leverage.
 
-Design for a 72-hour forward window ranked by net PnL against an
-equal-weight buy-and-hold baseline, guardrails >=8 trades and max
-drawdown <=25%:
-
-  * Cold start probes only the liquid majors (SOL/WETH/JITOSOL, 5% of
-    equity each) so early drift is held in the deepest pools while
-    indicators warm up; with a warm-up it goes straight to targets.
-  * Every 6 hours from bar 12 it buys pullbacks inside uptrends, not
-    breakouts: a qualifier sits at/above its 24h EMA (within 2%),
-    its 24h return is better than -8% (no falling knives), RSI-14 is
-    30-68 (or washed out under 30 with a green last hour), price is
-    not extended more than 3% above the 6h EMA, and the last hour
-    was not a >6% spike. Score rewards dip depth under the 6h EMA,
-    24h/6h momentum and a recovering RSI band, penalised by realised
-    volatility. If no dip qualifies but the regime is strong, it
-    falls back to the top-2 plain momentum names above their 24h EMA
-    so a melt-up is not sat out in cash.
-  * Deployment is set by the majors regime (how many of
-    SOL/WETH/JITOSOL are above their 24h EMA without a broken 12h
+How it trades:
+  * Cold start probes only the liquid majors (SOL/WETH/JITOSOL, 5%
+    of equity each) while indicators warm up; with a warm-up it goes
+    straight to target weights.
+  * Every 6 hours from bar 12 it ranks dip qualifiers: at/above the
+    24h EMA (within 2%), 24h return better than -8% (no falling
+    knives), RSI-14 in 30-68 (or washed out under 30 with a green
+    last hour), not extended more than 3% above the 6h EMA, and no
+    >6% spike in the last hour. Score rewards dip depth under the
+    6h EMA, 24h/6h momentum and a recovering RSI band, penalised by
+    realised volatility. If no dip qualifies but the regime is
+    strong, it falls back to the top-2 momentum names above their
+    24h EMA so a melt-up is not sat out in cash.
+  * Deployment follows the majors regime (how many of
+    SOL/WETH/JITOSOL sit above their 24h EMA without a broken 12h
     return) plus whole-universe breadth: three majors up deploys up
-    to ~92% across the top 3, zero majors up keeps ~18% at most --
-    cash is the edge when buy-and-hold rides a falling window down.
+    to ~92% across the top 3, zero majors up keeps ~18% at most.
     A median 12h return under -5% caps deployment at 15%, and a
     drawdown brake cuts deployment as equity falls below starting
     capital, protecting the 25% drawdown guardrail.
@@ -64,8 +63,8 @@ TRAIL_GAP = 0.94           # exit 6% under peak close
 TRIM_AT = 1.15             # trim half at +15%
 TIME_STOP = 20             # bars held without paying -> exit
 MIN_TRADES = 8
-CRASH_MED6 = -0.05
-CHASE_1H = 0.06
+CRASH_MED6 = -0.05         # median 6h return this bad -> liquidate
+CHASE_1H = 0.06            # never chase a >6% hourly spike
 EXTENSION_MAX = 0.03       # max distance above 6h EMA for a dip entry
 
 
@@ -190,7 +189,9 @@ class Trader:
         close = h[-1]
         fast, slow = self.ema(symbol, 6), self.ema(symbol, 24)
         r1, r6, r24 = self.ret(symbol, 1), self.ret(symbol, 6), self.ret(symbol, 24)
-        if None in (fast, slow, r1, r6) or r24 is None and len(h) > 18:
+        if None in (fast, slow, r1, r6):
+            return None
+        if r24 is None and len(h) > 18:
             return None
         if close < slow * 0.98:            # trend broken: not a dip, a fall
             return None
