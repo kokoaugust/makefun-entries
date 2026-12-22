@@ -236,7 +236,14 @@ class Trader:
     def median_ret(self, back):
         vals = sorted(r for s in self.symbols if s in self.latest
                       for r in [self.ret(s, back)] if r is not None)
-        return vals[len(vals) // 2] if vals else None
+        if not vals:
+            return None
+        mid = len(vals) // 2
+        # True median: average the two middle values on even counts
+        # instead of biasing tide/crash signals to the upper middle.
+        if len(vals) % 2 == 0:
+            return (vals[mid - 1] + vals[mid]) / 2.0
+        return vals[mid]
 
     def tide(self):
         """Share of priced symbols above their 18h EMA (0..1)."""
