@@ -1,0 +1,212 @@
+/* Saffron Slipstream Cup frame: the canvas is the game, these are its rails. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 120% at 50% 0%, #2b3a55 0%, #141824 62%);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #f4f1e8;
+}
+
+#stage {
+  position: relative;
+  width: min(1280px, 100vw);
+  aspect-ratio: 16 / 9;
+}
+
+#game {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  background: #679c55;
+}
+
+#hud-top {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hud-card {
+  background: rgba(20, 24, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 7px 16px 9px;
+  display: flex;
+  flex-direction: column;
+  min-width: 108px;
+  backdrop-filter: blur(3px);
+}
+
+.hud-label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #ffd166;
+  font-weight: 700;
+}
+
+.hud-card strong {
+  font-size: 27px;
+  line-height: 1.08;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-sub { font-size: 11px; color: #c9d2e0; font-variant-numeric: tabular-nums; }
+
+#hud-item { margin-left: auto; border-color: rgba(245, 179, 1, 0.65); }
+#hud-item strong { font-size: 19px; padding-top: 5px; color: #ffe66d; }
+
+#standings {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  background: rgba(20, 24, 36, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 9px 13px;
+  font-size: 13px;
+  line-height: 1.5;
+  min-width: 132px;
+  pointer-events: none;
+}
+
+#standings .row { display: flex; align-items: center; gap: 8px; }
+#standings .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+#standings .me { font-weight: 800; color: #ffe66d; }
+#standings .pos { width: 16px; text-align: right; color: #c9d2e0; }
+
+#banner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 118px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-shadow: 0 6px 0 #26324a, 0 14px 44px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+#toast {
+  position: absolute;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(20, 24, 36, 0.85);
+  border: 1px solid rgba(245, 179, 1, 0.7);
+  color: #ffe66d;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 8px 22px;
+  border-radius: 999px;
+  font-size: 17px;
+  pointer-events: none;
+}
+
+#overlay, #results {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, rgba(20, 24, 36, 0.18), rgba(20, 24, 36, 0.55));
+  border-radius: 14px;
+}
+
+#overlay[hidden], #results[hidden], #banner[hidden], #toast[hidden] { display: none; }
+
+.overlay-card {
+  max-width: 640px;
+  margin: 20px;
+  text-align: center;
+  background: rgba(20, 24, 36, 0.88);
+  border: 1px solid rgba(245, 179, 1, 0.55);
+  border-radius: 20px;
+  padding: 30px 42px 26px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+}
+
+.kicker {
+  margin: 0 0 6px;
+  letter-spacing: 0.24em;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffd166;
+}
+
+.overlay-card h1 {
+  margin: 0 0 10px;
+  font-size: 46px;
+  line-height: 1.05;
+  color: #ffffff;
+}
+
+.lede { margin: 0 auto 16px; max-width: 520px; color: #dde5f0; line-height: 1.55; }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: center;
+  margin-bottom: 20px;
+  font-size: 13.5px;
+  color: #c9d2e0;
+}
+
+kbd {
+  background: #26324a;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  padding: 1px 7px;
+  margin-right: 3px;
+  font-family: inherit;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+button {
+  font: inherit;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #26324a;
+  background: linear-gradient(180deg, #ffe66d, #f5b301);
+  border: 0;
+  border-radius: 999px;
+  padding: 13px 38px;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #b57e00, 0 14px 30px rgba(0, 0, 0, 0.4);
+}
+
+button:hover { filter: brightness(1.06); }
+button:active { transform: translateY(3px); box-shadow: 0 3px 0 #b57e00; }
+
+.fine { margin: 16px 0 0; font-size: 12.5px; color: #9fb0c7; line-height: 1.5; }
+
+#results-list {
+  text-align: left;
+  margin: 6px auto 20px;
+  max-width: 340px;
+  font-size: 17px;
+  line-height: 1.75;
+  padding-left: 30px;
+}
+
+#results-list .me { color: #ffe66d; font-weight: 900; }
+#results-list .dot {
+  display: inline-block;
+  width: 11px; height: 11px;
+  border-radius: 50%;
+  margin-right: 9px;
+}

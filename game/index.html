@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saffron Slipstream Cup — Ember Coast Kart Racing</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f5b301'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%2326324a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <header id="hud-top">
+    <div class="hud-card" id="hud-lap">
+      <span class="hud-label">LAP</span>
+      <strong id="lap-value">1 / 3</strong>
+    </div>
+    <div class="hud-card" id="hud-place">
+      <span class="hud-label">POSITION</span>
+      <strong id="place-value">8th</strong>
+    </div>
+    <div class="hud-card" id="hud-time">
+      <span class="hud-label">TIME</span>
+      <strong id="time-value">0:00.0</strong>
+      <span class="hud-sub" id="best-lap">best lap --:--.-</span>
+    </div>
+    <div class="hud-card" id="hud-item">
+      <span class="hud-label">ITEM · SPACE</span>
+      <strong id="item-value">—</strong>
+    </div>
+  </header>
+
+  <aside id="standings" aria-label="Race standings"></aside>
+  <div id="banner" hidden></div>
+  <div id="toast" hidden></div>
+
+  <section id="overlay">
+    <div class="overlay-card">
+      <p class="kicker">EMBER COAST · 8 KARTS · 3 LAPS</p>
+      <h1>Saffron Slipstream Cup</h1>
+      <p class="lede">You start last on the grid. Drift the hairpin to bank a boost,
+        grab the golden item boxes, and take the gravel shortcut only when you
+        have fire to spend — cross the line first.</p>
+      <div class="controls">
+        <span><kbd>↑</kbd><kbd>W</kbd> accelerate</span>
+        <span><kbd>←</kbd><kbd>→</kbd> steer</span>
+        <span><kbd>↓</kbd> brake</span>
+        <span><kbd>Shift</kbd> drift</span>
+        <span><kbd>Space</kbd> item</span>
+        <span><kbd>R</kbd> restart</span>
+        <span><kbd>M</kbd> mute</span>
+      </div>
+      <button id="start-button" type="button">Start the race</button>
+      <p class="fine">Items: ember boost · tar slick · homing pebble · shell shield.
+        The back of the field draws the strong ones — comebacks are built in.</p>
+    </div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="overlay-card">
+      <p class="kicker">EMBER COAST · FINAL STANDINGS</p>
+      <h1 id="results-title">You win the Cup!</h1>
+      <ol id="results-list"></ol>
+      <button id="again-button" type="button">Race again</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
